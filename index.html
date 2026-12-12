@@ -26,8 +26,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,[role=slider]:focu
 
 <style>
 #cv{position:fixed;inset:0;touch-action:none;cursor:crosshair}
-#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,calc(100% - 120px));background:var(--panel);border-radius:16px;padding:18px 20px 16px;box-shadow:0 10px 30px rgba(0,0,0,.18);transition:opacity .15s}
-#panel.ghost{opacity:.25;pointer-events:none}
+#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,calc(100% - 120px));background:color-mix(in srgb,var(--panel) 90%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:16px;padding:18px 20px 16px;box-shadow:0 10px 30px rgba(0,0,0,.18);transition:opacity .15s}
+#panel.ghost{opacity:.12;pointer-events:none}
+#panel.behind{opacity:.12}
+#panel.behind:hover,#panel.behind:focus-within{opacity:1}
 #szMain{display:block;font:600 clamp(32px,6vw,46px)/1.05 "Barlow Condensed",sans-serif;letter-spacing:.01em}
 #szAlt{display:block;color:var(--mute);font-size:15px;margin-top:2px}
 #hint{margin:10px 0 12px;font-size:14px;color:var(--mute)}
@@ -183,6 +185,7 @@ function pill(text, x, y, C) {
   cx.roundRect ? cx.roundRect(x, y, w, h, 13) : cx.rect(x, y, w, h); cx.fill();
   cx.fillStyle = C.bg; cx.textAlign = 'left'; cx.textBaseline = 'middle';
   cx.fillText(text, x + 9, y + h / 2 + 1);
+  return { x, y, w, h };
 }
 
 function edge(side, unit, C, lo, hi) {
@@ -260,9 +263,23 @@ function draw() {
       cx.moveTo(b.x - nx, b.y - ny); cx.lineTo(b.x + nx, b.y + ny);
     }
     cx.stroke();
-    if (L > 2) pill(fmt(L / p), (a.x + b.x) / 2 + 12, (a.y + b.y) / 2 + 10, C);
+    const lab = L > 2 ? pill(fmt(L / p), (a.x + b.x) / 2 + 12, (a.y + b.y) / 2 + 10, C) : null;
+    covered = hidesMeasure(a, b, lab);
   }
+  $('#panel').classList.toggle('behind', !!meas && covered);
   updatePanel();
+}
+
+// does the panel sit on top of the measurement line or its label?
+let covered = false;
+function hidesMeasure(a, b, lab) {
+  const el = $('#panel');
+  if (getComputedStyle(el).display === 'none') return false;
+  const r = el.getBoundingClientRect(), m = 6;
+  const inside = (x, y) => x > r.left - m && x < r.right + m && y > r.top - m && y < r.bottom + m;
+  if (lab && lab.x < r.right + m && lab.x + lab.w > r.left - m && lab.y < r.bottom + m && lab.y + lab.h > r.top - m) return true;
+  for (let i = 0; i <= 80; i++) { const t = i / 80; if (inside(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return true; }
+  return false;
 }
 
 function updatePanel() {
