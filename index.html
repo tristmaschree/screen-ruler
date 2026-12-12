@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screen ruler</title>
+<meta name="claude:search" content="A true-to-size on-screen ruler that fills the window with centimetre and inch scales along its edges. Calibrate once by matching a credit card held against the screen, or by picking your Mac model, then resize the window freely: the scale stays physically accurate and only the measurable length changes. Drag anywhere to measure a distance. Looks like a green drafting ruler, dark at night.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#4cc38a,#0e1a14);--ink:light-dark(#0a2216,#62e3a4);--acc:light-dark(#b0101a,#ff6b5e);--panel:light-dark(#ecfaf2,#16261e);--line:light-dark(rgba(10,34,22,.22),rgba(98,227,164,.25));--mute:light-dark(#2f5a44,#9fcfb5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Barlow",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,[role=slider]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="Ruler. Drag to measure a distance."></canvas>
+
+<style>
+#cv{position:fixed;inset:0;touch-action:none;cursor:crosshair}
+#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,calc(100% - 120px));background:var(--panel);border-radius:16px;padding:18px 20px 16px;box-shadow:0 10px 30px rgba(0,0,0,.18);transition:opacity .15s}
+#panel.ghost{opacity:.25;pointer-events:none}
+#szMain{display:block;font:600 clamp(32px,6vw,46px)/1.05 "Barlow Condensed",sans-serif;letter-spacing:.01em}
+#szAlt{display:block;color:var(--mute);font-size:15px;margin-top:2px}
+#hint{margin:10px 0 12px;font-size:14px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:0 12px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+#status{margin:12px 0 0;font-size:13px;color:var(--mute)}
+#status b{color:var(--ink);font-weight:600}
+#mini{position:fixed;right:8px;top:50%;transform:translateY(-50%);display:none;background:var(--panel);border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.15);opacity:.85}
+#mini button{min-height:34px;min-width:34px;padding:0;border:0;display:grid;place-items:center;border-radius:50%}
+#panel.ghost+#mini{opacity:0;pointer-events:none}
+body.compact #panel{display:none}body.compact #mini{display:flex}
+</style>
+<div id="panel">
+  <span class="note" style="font-size:14px">This window measures</span>
+  <span id="szMain">–</span>
+  <span id="szAlt"></span>
+  <p id="hint">Drag anywhere to measure; hold Shift to keep it straight, Esc clears.</p>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Units">
+      <button data-u="both" aria-pressed="false">cm + in</button>
+      <button data-u="cm" aria-pressed="false">cm</button>
+      <button data-u="in" aria-pressed="false">in</button>
+    </div>
+    <button id="calBtn">Calibrate</button>
+  </div>
+  <p id="status"></p>
+</div>
+<div id="mini"><button id="miniBtn" aria-label="Calibrate"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button></div>
+
+<style>
+#dlg{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.12);padding:16px}
+#dlg[hidden]{display:none}
+.card{width:min(720px,100%);max-height:100%;overflow:auto;background:var(--panel);border-radius:18px;padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,.28);-webkit-user-select:text;user-select:text}
+.card h2{margin:0 0 6px;font:600 28px/1.05 "Barlow Condensed",sans-serif}
+.card p{margin:0 0 14px;max-width:62ch}
+.tabs{display:flex;gap:6px;margin:4px 0 16px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);font-weight:600}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+select,input[type=number]{width:100%;min-height:44px;font-size:16px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.note{font-size:14px;color:var(--mute)}
+#otherRow{margin-top:12px}
+#track{position:relative;padding-bottom:46px;margin:6px 0 10px;border-left:2px solid var(--acc);touch-action:none}
+#bar{position:relative;height:56px;background:repeating-linear-gradient(90deg,transparent 0 9px,var(--line) 9px 10px);border-top:1px dashed var(--line);border-bottom:1px dashed var(--line)}
+#bar::after{content:"";position:absolute;right:-1px;top:0;bottom:-40px;width:2px;background:var(--acc)}
+#bar.cardy{border:2px solid var(--acc);border-left:0;border-radius:0 var(--r) var(--r) 0;background:none}
+#bar.cardy::after{display:none}
+#handle{position:absolute;right:-22px;top:calc(100% + 6px);width:44px;height:34px;border-radius:10px;background:var(--acc);cursor:ew-resize;display:grid;place-items:center;color:#fff;font-weight:600}
+#warn{color:var(--acc);font-size:14px;font-weight:600}
+.end{justify-content:flex-end;margin-top:18px}
+</style>
+<div id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="card">
+    <h2 id="dlgT">Set the real size</h2>
+    <p>Any standard credit, debit or ID card is 85.6 × 54 mm, so it makes an exact reference. You only do this once per screen.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="obj" aria-selected="true" id="tabObj">Match a credit card</button>
+      <button role="tab" data-t="mac" aria-selected="false" id="tabMac">Pick my screen</button>
+    </div>
+    <section id="tMac" hidden>
+      <label for="model">Display</label>
+      <select id="model"></select>
+      <div id="otherRow" hidden>
+        <label for="diag">Diagonal size, in inches</label>
+        <input id="diag" type="number" step="0.1" min="5" max="100" value="27">
+      </div>
+      <p class="note" id="guessNote" style="margin-top:10px"></p>
+      <p class="note">Each screen is remembered separately, so calibrate again on an external monitor.</p>
+    </section>
+    <section id="tObj">
+      <p style="margin:12px 0 8px">Hold the card flat on the screen, tucked into the outline's top-left corner, and drag the red handle until the outline matches it exactly.</p>
+      <div id="track"><div id="bar"><span id="handle" role="slider" tabindex="0" aria-label="Reference length" aria-valuetext="">⇔</span></div></div>
+      <div class="row"><button id="minus" aria-label="Shorter">−</button><button id="plus" aria-label="Longer">+</button><span class="note">Arrow keys nudge the handle; Shift for bigger steps.</span></div>
+      <div style="margin-top:14px">
+      <label for="ref">No card? Use another reference</label>
+      <select id="ref">
+        <option value="85.6">Credit, debit or ID card (85.6 mm)</option>
+        <option value="100">10 cm on a real ruler</option>
+        <option value="50">5 cm on a real ruler</option>
+        <option value="101.6">4 inches on a real ruler</option>
+      </select>
+      </div>
+      <p id="warn" hidden style="margin-top:10px">Too long for this window. Make it wider or pick a shorter reference.</p>
+    </section>
+    <div class="row end"><button id="cancel">Cancel</button><button id="apply" class="pri">Use this size</button></div>
+  </div>
+</div>
+
+<span id="pInk" style="display:none;color:var(--ink)"></span><span id="pAcc" style="display:none;color:var(--acc)"></span><span id="pBg" style="display:none;color:var(--bg)"></span>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const cv = $('#cv'), cx = cv.getContext('2d');
+
+// label, physical panel width in mm, default "looks like" resolution for guessing
+const MODELS = [
+  ['MacBook Air 13″ (M2, M3, M4)', 290.3, [1470, 956]],
+  ['MacBook Air 15″', 326.6, [1710, 1112]],
+  ['MacBook Air 13″ (M1, 2018–2020)', 286.4, [1440, 900]],
+  ['MacBook Pro 14″ (2021 and later)', 302.4, [1512, 982]],
+  ['MacBook Pro 16″ (2021 and later)', 345.6, [1728, 1117]],
+  ['MacBook Pro 13″ (2016–2022)', 286.4, null],
+  ['MacBook Pro 16″ (2019)', 345.3, [1536, 960]],
+  ['MacBook Pro 15″ (2016–2019)', 332.5, null],
+  ['iMac 24″', 522.0, [2240, 1260]],
+  ['iMac 27″ 5K', 596.5, [2560, 1440]],
+  ['Apple Studio Display 27″', 596.5, null],
+  ['Pro Display XDR 32″', 700.9, [3008, 1692]],
+  ['Other screen (enter its diagonal)', 0, null]
+];
+
+const KEY = 'screen-ruler.v1';
+let store = { cals: [], units: 'both' };
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && Array.isArray(s.cals)) store = s; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+
+const dpr = () => window.devicePixelRatio || 1;
+const sw = () => screen.width || innerWidth;
+const sh = () => screen.height || innerHeight;
+const sig = () => Math.round(sw() * dpr()) + 'x' + Math.round(sh() * dpr());
+const ar = () => sw() / sh();
+
+let cal = null, preview = null, meas = null, hov = null, drag = false, lastSig = sig();
+
+function guess() {
+  const base = dpr() >= 1.5 ? 2 : 1, w = sw() * dpr() / base, h = sh() * dpr() / base;
+  const m = MODELS.find(m => m[2] && Math.abs(m[2][0] - w) < 2 && Math.abs(m[2][1] - h) <= 40);
+  return m ? { wmm: m[1], label: m[0], src: 'guess' } : null;
+}
+function resolve() {
+  const s = sig(), a = ar();
+  let c = store.cals.find(c => c.sig === s) || store.cals.find(c => Math.abs(c.ar - a) / a < 0.01);
+  cal = c ? { wmm: c.wmm, label: c.label, src: 'saved' } : guess();
+}
+function setCal(wmm, label) {
+  const s = sig();
+  store.cals = [{ sig: s, ar: +ar().toFixed(4), wmm, label }, ...store.cals.filter(c => c.sig !== s)].slice(0, 8);
+  save(); resolve();
+}
+const pxmm = () => { const w = preview ?? cal?.wmm; return w ? sw() / w : 96 / 25.4; };
+const col = id => getComputedStyle($(id)).color;
+const fmt = mm => store.units === 'in'
+  ? `${(mm / 25.4).toFixed(2)} in · ${(mm / 10).toFixed(2)} cm`
+  : `${(mm / 10).toFixed(2)} cm · ${(mm / 25.4).toFixed(2)} in`;
+
+function pill(text, x, y, C) {
+  cx.font = '600 14px "Barlow", sans-serif';
+  const w = cx.measureText(text).width + 18, h = 26;
+  x = Math.min(Math.max(x, 4), innerWidth - w - 4); y = Math.min(Math.max(y, 4), innerHeight - h - 4);
+  cx.fillStyle = C.ink; cx.beginPath();
+  cx.roundRect ? cx.roundRect(x, y, w, h, 13) : cx.rect(x, y, w, h); cx.fill();
+  cx.fillStyle = C.bg; cx.textAlign = 'left'; cx.textBaseline = 'middle';
+  cx.fillText(text, x + 9, y + h / 2 + 1);
+}
+
+function edge(side, unit, C, lo, hi) {
+  const W = innerWidth, H = innerHeight, d = dpr(), p = pxmm();
+  const L = side === 't' || side === 'b' ? W : H;
+  let step, len, major, label, skip;
+  if (unit === 'cm') {
+    step = p; major = n => n % 10 === 0;
+    len = n => n % 10 === 0 ? 24 : n % 5 === 0 ? 16 : 10;
+    skip = n => p < 3 && n % 5 !== 0;
+    const every = p * 10 < 24 ? 2 : 1;
+    label = n => (n / 10) % every === 0 ? String(n / 10) : '';
+  } else {
+    step = p * 25.4 / 16; major = n => n % 16 === 0;
+    len = n => n % 16 === 0 ? 24 : n % 8 === 0 ? 18 : n % 4 === 0 ? 14 : n % 2 === 0 ? 10 : 6;
+    skip = n => step < 2.6 && n % 2 !== 0;
+    label = n => String(n / 16);
+  }
+  cx.fillStyle = C.ink;
+  cx.font = '600 14px "Barlow Condensed", sans-serif';
+  for (let n = 0; n * step <= L + 1; n++) {
+    if (skip(n)) continue;
+    const q = n * step, l = len(n);
+    const a = Math.max(0, Math.round((q - 0.5) * d) / d), t = Math.max(1, Math.round(d) / d);
+    if (side === 't') cx.fillRect(a, 0, t, l);
+    else if (side === 'b') cx.fillRect(a, H - l, t, l);
+    else if (side === 'l') cx.fillRect(0, a, l, t);
+    else cx.fillRect(W - l, a, l, t);
+    if (n > 0 && major(n)) {
+      const s = label(n); if (!s || q < lo || q > L - hi) continue;
+      if (side === 't') { cx.textAlign = 'center'; cx.textBaseline = 'top'; cx.fillText(s, q, 27); }
+      else if (side === 'b') { cx.textAlign = 'center'; cx.textBaseline = 'bottom'; cx.fillText(s, q, H - 26); }
+      else if (side === 'l') { cx.textAlign = 'left'; cx.textBaseline = 'middle'; cx.fillText(s, 28, q); }
+      else { cx.textAlign = 'right'; cx.textBaseline = 'middle'; cx.fillText(s, W - 28, q); }
+    }
+  }
+  // unit name near the origin of each scale
+  if (lo > 20) return;
+  cx.font = '500 12px "Barlow", sans-serif'; cx.globalAlpha = .7;
+  if (side === 't') { cx.textAlign = 'left'; cx.textBaseline = 'top'; cx.fillText(unit, 6, 27); }
+  if (side === 'b') { cx.textAlign = 'left'; cx.textBaseline = 'bottom'; cx.fillText(unit, 6, H - 26); }
+  cx.globalAlpha = 1;
+}
+
+function draw() {
+  const W = innerWidth, H = innerHeight, d = dpr(), p = pxmm();
+  const bw = Math.round(W * d), bh = Math.round(H * d);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
+  cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, W, H);
+  const C = { ink: col('#pInk'), acc: col('#pAcc'), bg: col('#pBg') };
+  const horiz = !(W < 130 && H > W), vert = !(H < 130 && W > H);
+  const tu = store.units === 'in' ? 'in' : 'cm', bu = store.units === 'cm' ? 'cm' : 'in';
+  const cmp = W < 340 || H < 250, gap = cmp && W > H ? 48 : 0;
+  if (horiz) { edge('t', tu, C, vert ? 44 : 0, vert ? 44 : gap); edge('b', bu, C, vert ? 44 : 0, vert ? 44 : gap); }
+  if (vert) { edge('l', tu, C, horiz ? 48 : 0, horiz ? 48 : 0); edge('r', bu, C, horiz ? 48 : 0, horiz ? 48 : 0); }
+
+  if (hov && !drag) {
+    cx.fillStyle = C.acc;
+    if (horiz) { cx.fillRect(hov.x - .75, 0, 1.5, 30); cx.fillRect(hov.x - .75, H - 30, 1.5, 30); }
+    if (vert) { cx.fillRect(0, hov.y - .75, 30, 1.5); cx.fillRect(W - 30, hov.y - .75, 30, 1.5); }
+    if (!meas) {
+      const f = v => store.units === 'in' ? (v / p / 25.4).toFixed(2) : (v / p / 10).toFixed(2);
+      const t = `${f(hov.x)}, ${f(hov.y)} ${store.units === 'in' ? 'in' : 'cm'}`;
+      pill(t, hov.x + 14, hov.y + 16, C);
+    }
+  }
+
+  if (meas) {
+    const { a, b } = meas, dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
+    cx.strokeStyle = C.acc; cx.lineWidth = 2; cx.lineCap = 'round';
+    cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y);
+    if (L > 0) {
+      const nx = -dy / L * 7, ny = dx / L * 7;
+      cx.moveTo(a.x - nx, a.y - ny); cx.lineTo(a.x + nx, a.y + ny);
+      cx.moveTo(b.x - nx, b.y - ny); cx.lineTo(b.x + nx, b.y + ny);
+    }
+    cx.stroke();
+    if (L > 2) pill(fmt(L / p), (a.x + b.x) / 2 + 12, (a.y + b.y) / 2 + 10, C);
+  }
+  updatePanel();
+}
+
+function updatePanel() {
+  const W = innerWidth, H = innerHeight, p = pxmm();
+  const cm = v => (v / p / 10).toFixed(1), inch = v => (v / p / 25.4).toFixed(1);
+  const met = `${cm(W)} × ${cm(H)} cm`, imp = `${inch(W)} × ${inch(H)} in`;
+  $('#szMain').textContent = store.units === 'in' ? imp : met;
+  $('#szAlt').textContent = store.units === 'in' ? met : imp;
+  document.body.classList.toggle('compact', W < 340 || H < 250);
+  const st = $('#status'); st.textContent = '';
+  if (!cal) st.append('Not calibrated yet, so sizes are approximate.');
+  else { st.append(cal.src === 'guess' ? 'Guessed screen: ' : 'Set for: '); const b = document.createElement('b'); b.textContent = cal.label; st.append(b); }
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.u === store.units)));
+}
+
+// measuring
+const pt = e => ({ x: e.clientX, y: e.clientY });
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); drag = true;
+  meas = { a: pt(e), b: pt(e) }; $('#panel').classList.add('ghost'); draw();
+});
+cv.addEventListener('pointermove', e => {
+  hov = pt(e);
+  if (drag) {
+    const b = pt(e);
+    if (e.shiftKey) { if (Math.abs(b.x - meas.a.x) > Math.abs(b.y - meas.a.y)) b.y = meas.a.y; else b.x = meas.a.x; }
+    meas.b = b;
+  }
+  draw();
+});
+const end = () => {
+  if (!drag) return; drag = false; $('#panel').classList.remove('ghost');
+  if (meas && Math.hypot(meas.b.x - meas.a.x, meas.b.y - meas.a.y) < 3) meas = null;
+  draw();
+};
+cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+cv.addEventListener('pointerleave', () => { if (!drag) { hov = null; draw(); } });
+
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { store.units = b.dataset.u; save(); draw(); }));
+
+// calibration dialog
+const dlg = $('#dlg'), model = $('#model'), diag = $('#diag'), ref = $('#ref'), bar = $('#bar'), track = $('#track');
+model.innerHTML = MODELS.map((m, i) => `<option value="${i}">${m[0]}</option>`).join('');
+let tab = 'mac', barPx = 0;
+
+function macPreview() {
+  const m = MODELS[+model.value];
+  $('#otherRow').hidden = m[1] > 0;
+  if (m[1] > 0) preview = m[1];
+  else { const dIn = +diag.value; if (dIn > 0) preview = dIn * 25.4 * sw() / Math.hypot(sw(), sh()); }
+  draw();
+}
+function setBar(px) {
+  const max = track.clientWidth - 4;
+  $('#warn').hidden = !(px > max);
+  barPx = Math.max(20, Math.min(px, max));
+  bar.style.width = barPx + 'px';
+  const card = ref.value === '85.6';
+  bar.classList.toggle('cardy', card);
+  bar.style.height = card ? (barPx * 53.98 / 85.6) + 'px' : '56px';
+  bar.style.setProperty('--r', (barPx * 3.18 / 85.6) + 'px');
+  preview = sw() / (barPx / +ref.value);
+  $('#handle').setAttribute('aria-valuetext', `${barPx.toFixed(1)} pixels`);
+  draw();
+}
+function showTab(t) {
+  tab = t;
+  $('#tabMac').setAttribute('aria-selected', String(t === 'mac'));
+  $('#tabObj').setAttribute('aria-selected', String(t === 'obj'));
+  $('#tMac').hidden = t !== 'mac'; $('#tObj').hidden = t !== 'obj';
+  if (t === 'mac') macPreview(); else requestAnimationFrame(() => setBar(+ref.value * pxmm()));
+}
+function openDlg() {
+  const g = guess();
+  let i = cal ? MODELS.findIndex(m => m[0] === cal.label) : -1;
+  if (i < 0 && g) i = MODELS.findIndex(m => m[0] === g.label);
+  model.value = String(i < 0 ? 0 : i);
+  $('#guessNote').textContent = g ? `This screen looks like a ${g.label}.` : 'Couldn’t recognise this screen automatically; pick it from the list, or match an object.';
+  dlg.hidden = false;
+  showTab(cal && cal.src === 'saved' && !cal.label.startsWith('Matched') ? 'mac' : 'obj');
+  (tab === 'mac' ? model : $('#handle')).focus();
+}
+function closeDlg() { dlg.hidden = true; preview = null; draw(); }
+
+$('#calBtn').addEventListener('click', openDlg);
+$('#miniBtn').addEventListener('click', openDlg);
+$('#tabMac').addEventListener('click', () => showTab('mac'));
+$('#tabObj').addEventListener('click', () => showTab('obj'));
+model.addEventListener('change', macPreview);
+diag.addEventListener('input', macPreview);
+ref.addEventListener('change', () => setBar(+ref.value * pxmm()));
+$('#minus').addEventListener('click', () => setBar(barPx - 0.5));
+$('#plus').addEventListener('click', () => setBar(barPx + 0.5));
+$('#handle').addEventListener('keydown', e => {
+  const s = e.shiftKey ? 3 : 0.25;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { setBar(barPx + s); e.preventDefault(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { setBar(barPx - s); e.preventDefault(); }
+});
+track.addEventListener('pointerdown', e => {
+  track.setPointerCapture(e.pointerId);
+  const move = ev => setBar(ev.clientX - track.getBoundingClientRect().left - 2);
+  move(e);
+  track.onpointermove = move;
+  track.onpointerup = track.onpointercancel = () => { track.onpointermove = null; };
+});
+$('#cancel').addEventListener('click', closeDlg);
+$('#apply').addEventListener('click', () => {
+  if (preview) {
+    let label;
+    if (tab === 'obj') label = 'Matched to ' + ref.options[ref.selectedIndex].text.replace(/ \(.*\)/, '').toLowerCase();
+    else { const m = MODELS[+model.value]; label = m[1] > 0 ? m[0] : `Other screen, ${diag.value}″`; }
+    setCal(preview, label);
+  }
+  closeDlg();
+});
+dlg.addEventListener('pointerdown', e => { if (e.target === dlg) closeDlg(); });
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!dlg.hidden) closeDlg(); else { meas = null; draw(); }
+});
+
+// keep the scale true when the window, zoom, theme or screen changes
+const refresh = () => { lastSig = sig(); resolve(); draw(); };
+addEventListener('resize', refresh);
+function watchDpr() { const mq = matchMedia(`(resolution: ${dpr()}dppx)`); mq.addEventListener('change', () => { refresh(); watchDpr(); }, { once: true }); }
+watchDpr();
+setInterval(() => { if (sig() !== lastSig) refresh(); }, 1000);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+const themeObs = new MutationObserver(draw); themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+resolve(); draw();
+if (document.fonts) document.fonts.ready.then(draw);
+if (!cal) openDlg();
+}
+</script>
+</body>
+</html>
