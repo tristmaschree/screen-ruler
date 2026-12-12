@@ -1,0 +1,26 @@
+#!/bin/bash
+# ruler: open the on-screen ruler in your browser.
+#   ruler            open in your default browser (whatever opens .html files)
+#   ruler -b Safari  open in a specific browser
+# Set RULER_BROWSER in your shell config to always use one browser.
+# Calibration is saved per browser, so sticking to one keeps it calibrated.
+
+src="$0"
+while [ -L "$src" ]; do
+  t="$(readlink "$src")"
+  case "$t" in /*) src="$t" ;; *) src="$(dirname "$src")/$t" ;; esac
+done
+dir="$(cd "$(dirname "$src")" && pwd)"
+page="$dir/index.html"
+
+browser="${RULER_BROWSER:-}"
+case "$1" in
+  -b|--browser) browser="$2" ;;
+  -h|--help) sed -n '2,6p' "$src" | sed 's/^# \{0,1\}//'; exit 0 ;;
+esac
+
+if [ -n "$browser" ]; then
+  open -a "$browser" "$page"
+else
+  open "$page"
+fi
