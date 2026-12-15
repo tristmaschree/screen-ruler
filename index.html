@@ -276,7 +276,17 @@ function onLine(x, y) {
   if (Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t)) <= 12) return true;
   return !!lab && x > lab.x - 6 && x < lab.x + lab.w + 6 && y > lab.y - 6 && y < lab.y + lab.h + 6;
 }
-const fade = (x, y) => $('#panel').classList.toggle('behind', !drag && onLine(x, y));
+// only worth fading when the line or its label actually runs under the box
+function underBox() {
+  const el = $('#panel');
+  if (!meas || getComputedStyle(el).display === 'none') return false;
+  const r = el.getBoundingClientRect(), { a, b } = meas;
+  const hit = (x, y) => x > r.left && x < r.right && y > r.top && y < r.bottom;
+  if (lab && lab.x < r.right && lab.x + lab.w > r.left && lab.y < r.bottom && lab.y + lab.h > r.top) return true;
+  for (let i = 0; i <= 100; i++) { const t = i / 100; if (hit(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return true; }
+  return false;
+}
+const fade = (x, y) => $('#panel').classList.toggle('behind', !drag && onLine(x, y) && underBox());
 addEventListener('pointermove', e => fade(e.clientX, e.clientY));
 
 function updatePanel() {
