@@ -28,4 +28,13 @@ Calibration is saved in the browser per screen, so stick to one browser. It adju
 
 ## Measure
 
-Drag anywhere to measure a distance. Hold Shift to keep the line straight; Esc clears it. Shrink the window to a thin strip for a classic two-sided ruler.
+Drag anywhere to measure a distance. Shrink the window to a thin strip for a classic two-sided ruler.
+
+| Key | Does |
+| --- | --- |
+| `G` | Toggle a faint grid (5 mm / 1 cm, or ¼ in / 1 in) |
+| `H` | Hide or show the info box |
+| `U` | Cycle units: cm + in, cm, in |
+| `C` | Open calibration |
+| `Shift` (while dragging) | Keep the line straight |
+| `Esc` | Clear the measurement |
