@@ -327,7 +327,7 @@ function updatePanel() {
 const pt = e => ({ x: e.clientX, y: e.clientY });
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId); drag = true;
-  meas = { a: pt(e), b: pt(e) }; $('#panel').classList.add('ghost'); draw();
+  meas = { a: pt(e), b: pt(e) }; draw();
 });
 cv.addEventListener('pointermove', e => {
   hov = pt(e);
@@ -335,6 +335,9 @@ cv.addEventListener('pointermove', e => {
     const b = pt(e);
     if (e.shiftKey) { if (Math.abs(b.x - meas.a.x) > Math.abs(b.y - meas.a.y)) b.y = meas.a.y; else b.x = meas.a.x; }
     meas.b = b;
+    // while drawing, the box only goes faint if the pointer is over it
+    const over = el => { const r = el.getBoundingClientRect(); return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+    $('#panel').classList.toggle('ghost', over($('#panel')) || over($('#mini')));
   }
   draw();
 });
