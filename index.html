@@ -335,11 +335,13 @@ cv.addEventListener('pointermove', e => {
     const b = pt(e);
     if (e.shiftKey) { if (Math.abs(b.x - meas.a.x) > Math.abs(b.y - meas.a.y)) b.y = meas.a.y; else b.x = meas.a.x; }
     meas.b = b;
-    // while drawing, the box only goes faint if the pointer is over it
-    const over = el => { const r = el.getBoundingClientRect(); return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
-    $('#panel').classList.toggle('ghost', over($('#panel')) || over($('#mini')));
   }
   draw();
+  if (drag) {
+    // while drawing, the box goes faint when the pointer is over it or the line/label runs under it
+    const over = el => { const r = el.getBoundingClientRect(); return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+    $('#panel').classList.toggle('ghost', over($('#panel')) || over($('#mini')) || underBox());
+  }
 });
 const end = () => {
   if (!drag) return; drag = false; $('#panel').classList.remove('ghost');
